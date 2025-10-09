@@ -17,6 +17,7 @@ from packages.workflow.activities import (
     generate_infrastructure,
     generate_documentation,
     assess_quality,
+    create_repository,
 )
 
 logger = structlog.get_logger()
@@ -52,6 +53,7 @@ async def main():
             generate_infrastructure,
             generate_documentation,
             assess_quality,
+            create_repository,
         ],
     )
 

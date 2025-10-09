@@ -5,6 +5,7 @@ import LoginPage from './pages/Login'
 import RegisterPage from './pages/Register'
 import DashboardPage from './pages/Dashboard'
 import ProjectsPage from './pages/Projects'
+import ProjectCreatePage from './pages/ProjectCreate'
 import ProjectDetailPage from './pages/ProjectDetail'
 
 function App() {
@@ -31,6 +32,7 @@ function App() {
           <Route index element={<Navigate to="/dashboard" />} />
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="projects" element={<ProjectsPage />} />
+          <Route path="projects/create" element={<ProjectCreatePage />} />
           <Route path="projects/:id" element={<ProjectDetailPage />} />
         </Route>
 
