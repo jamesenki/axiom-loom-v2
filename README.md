@@ -329,9 +329,9 @@ make clean
 
 - [Testing Guide](TESTING.md) - Comprehensive testing documentation
 - [Architecture Overview](docs/ARCHITECTURE.md) - System architecture details
-- [API Documentation](http://localhost:8000/docs) - Interactive API docs (when running)
-- [Planning Documents](../axiom-loom/docs/) - Original v2.0 specifications
-- [V2 Specification Revisions](../axiom-loom/docs/V2_SPECIFICATION_REVISIONS.md) - Local development focus changes
+- [Planning Summary](docs/PLANNING.md) - Project vision, design decisions, implementation phases
+- [V2 Specification Revisions](docs/V2_SPECIFICATION_REVISIONS.md) - Local development focus changes
+- **API Documentation**: Run `docker-compose up` and visit http://localhost:8000/docs for interactive OpenAPI/Swagger docs
 
 ---
 
