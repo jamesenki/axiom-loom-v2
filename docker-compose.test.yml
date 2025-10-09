@@ -1,0 +1,128 @@
+version: '3.8'
+
+services:
+  # Test Database - Isolated instance for testing
+  test-db:
+    image: postgres:15-alpine
+    container_name: axiom-loom-test-db
+    environment:
+      POSTGRES_USER: test_user
+      POSTGRES_PASSWORD: test_password
+      POSTGRES_DB: axiom_loom_test
+    ports:
+      - "5433:5432"
+    volumes:
+      - test_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test_user -d axiom_loom_test"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Test Redis - Isolated instance for testing
+  test-redis:
+    image: redis:7-alpine
+    container_name: axiom-loom-test-redis
+    ports:
+      - "6380:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - test_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # API Test Runner
+  test-api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: axiom-loom-test-api
+    depends_on:
+      test-db:
+        condition: service_healthy
+      test-redis:
+        condition: service_healthy
+    environment:
+      # Test environment configuration
+      ENVIRONMENT: test
+      DEBUG: "true"
+
+      # Database
+      DATABASE_URL: postgresql://test_user:test_password@test-db:5432/axiom_loom_test
+
+      # Redis
+      REDIS_URL: redis://test-redis:6379
+
+      # JWT
+      SECRET_KEY: test-secret-key-change-in-production
+      ACCESS_TOKEN_EXPIRE_MINUTES: 30
+
+      # LLM APIs (use test keys or mock)
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-test-key}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-test-key}
+
+      # CORS
+      CORS_ORIGINS: '["http://localhost:5173","http://localhost:3000"]'
+    volumes:
+      - ./apps/api:/app
+      - ./packages:/packages
+    command: >
+      sh -c "
+        echo 'Waiting for database...' &&
+        sleep 5 &&
+        echo 'Running database migrations...' &&
+        alembic upgrade head &&
+        echo 'Running API tests...' &&
+        pytest tests/ -v --cov=app --cov-report=term-missing --cov-report=html --cov-report=xml
+      "
+    networks:
+      - test-network
+
+  # Agent Test Runner
+  test-agents:
+    build:
+      context: .
+      dockerfile: Dockerfile.test-agents
+    container_name: axiom-loom-test-agents
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-test-key}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-test-key}
+    volumes:
+      - ./packages:/app/packages
+    command: pytest packages/agents/tests/ -v --cov=packages.agents --cov-report=term-missing --cov-report=html --cov-report=xml
+    networks:
+      - test-network
+
+  # Workflow Test Runner
+  test-workflow:
+    build:
+      context: .
+      dockerfile: Dockerfile.test-workflow
+    container_name: axiom-loom-test-workflow
+    depends_on:
+      test-db:
+        condition: service_healthy
+      test-redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://test_user:test_password@test-db:5432/axiom_loom_test
+      REDIS_URL: redis://test-redis:6379
+      TEMPORAL_HOST: temporal:7233
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-test-key}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-test-key}
+    volumes:
+      - ./packages:/app/packages
+    command: pytest packages/workflow/tests/ -v --cov=packages.workflow --cov-report=term-missing --cov-report=html --cov-report=xml
+    networks:
+      - test-network
+
+volumes:
+  test_postgres_data:
+  test_redis_data:
+
+networks:
+  test-network:
+    driver: bridge
