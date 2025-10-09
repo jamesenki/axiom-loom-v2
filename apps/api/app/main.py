@@ -9,7 +9,7 @@ import structlog
 
 from app.core.config import settings
 from app.core.logging import configure_logging
-from app.api.routes import auth, projects, workflows, health
+from app.api.routes import auth, projects, workflows, health, artifacts
 
 # Configure structured logging
 configure_logging()
@@ -57,6 +57,7 @@ app.include_router(health.router, tags=["health"])
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["authentication"])
 app.include_router(projects.router, prefix="/api/v1/projects", tags=["projects"])
 app.include_router(workflows.router, prefix="/api/v1/workflows", tags=["workflows"])
+app.include_router(artifacts.router, prefix="/api/v1/artifacts", tags=["artifacts"])
 
 
 # Global exception handler
