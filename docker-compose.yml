@@ -1,0 +1,191 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: axiom-loom-v2-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-axiom_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-axiom_password}
+      POSTGRES_DB: ${POSTGRES_DB:-axiom_loom_v2}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-axiom_user}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - axiom-network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: axiom-loom-v2-redis
+    command: redis-server --appendonly yes
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - axiom-network
+
+  # Temporal Server (Workflow Engine)
+  temporal:
+    image: temporalio/auto-setup:latest
+    container_name: axiom-loom-v2-temporal
+    environment:
+      - DB=postgresql
+      - DB_PORT=5432
+      - POSTGRES_USER=${POSTGRES_USER:-axiom_user}
+      - POSTGRES_PWD=${POSTGRES_PASSWORD:-axiom_password}
+      - POSTGRES_SEEDS=postgres
+      - DYNAMIC_CONFIG_FILE_PATH=config/dynamicconfig/development-sql.yaml
+    ports:
+      - "7233:7233"  # Temporal gRPC
+      - "8233:8233"  # Temporal UI
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - axiom-network
+    volumes:
+      - temporal_data:/etc/temporal
+
+  # FastAPI Backend
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: development
+    container_name: axiom-loom-v2-api
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-axiom_user}:${POSTGRES_PASSWORD:-axiom_password}@postgres:5432/${POSTGRES_DB:-axiom_loom_v2}
+      - REDIS_URL=redis://redis:6379/0
+      - TEMPORAL_HOST=temporal
+      - TEMPORAL_PORT=7233
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - GITHUB_TOKEN=${GITHUB_TOKEN}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-dev-secret-key-change-in-production}
+      - DEBUG=${DEBUG:-true}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./apps/api:/app
+      - ./packages:/packages
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      temporal:
+        condition: service_started
+    networks:
+      - axiom-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Temporal Worker (Workflow Execution)
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+      target: development
+    container_name: axiom-loom-v2-worker
+    command: python -m app.main
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-axiom_user}:${POSTGRES_PASSWORD:-axiom_password}@postgres:5432/${POSTGRES_DB:-axiom_loom_v2}
+      - REDIS_URL=redis://redis:6379/0
+      - TEMPORAL_HOST=temporal
+      - TEMPORAL_PORT=7233
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - GITHUB_TOKEN=${GITHUB_TOKEN}
+      - LLM_PROVIDER=${LLM_PROVIDER:-openai}
+      - LLM_MODEL=${LLM_MODEL:-gpt-4-turbo-preview}
+    volumes:
+      - ./apps/worker:/app
+      - ./packages:/packages
+    depends_on:
+      - postgres
+      - redis
+      - temporal
+      - api
+    networks:
+      - axiom-network
+    restart: unless-stopped
+
+  # React Frontend
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: development
+    container_name: axiom-loom-v2-web
+    command: npm run dev
+    environment:
+      - VITE_API_URL=http://localhost:8000
+      - VITE_WS_URL=ws://localhost:8000/ws
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./apps/web:/app
+      - /app/node_modules
+    depends_on:
+      - api
+    networks:
+      - axiom-network
+
+  # Adminer (Database Management UI - Optional)
+  adminer:
+    image: adminer:latest
+    container_name: axiom-loom-v2-adminer
+    ports:
+      - "8080:8080"
+    environment:
+      - ADMINER_DEFAULT_SERVER=postgres
+    depends_on:
+      - postgres
+    networks:
+      - axiom-network
+    profiles:
+      - tools
+
+  # Redis Commander (Redis Management UI - Optional)
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: axiom-loom-v2-redis-commander
+    environment:
+      - REDIS_HOSTS=local:redis:6379
+    ports:
+      - "8081:8081"
+    depends_on:
+      - redis
+    networks:
+      - axiom-network
+    profiles:
+      - tools
+
+networks:
+  axiom-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  temporal_data:
