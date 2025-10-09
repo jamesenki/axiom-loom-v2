@@ -1,0 +1,25 @@
+AXIOM-LOOM v2.0 Database Migrations
+
+This directory contains Alembic database migrations.
+
+## Commands
+
+Generate a new migration (autogenerate from models):
+  alembic revision --autogenerate -m "description"
+
+Apply all migrations:
+  alembic upgrade head
+
+Rollback one migration:
+  alembic downgrade -1
+
+Show current migration version:
+  alembic current
+
+Show migration history:
+  alembic history
+
+## Docker
+
+When running in Docker:
+  docker-compose exec api alembic upgrade head
