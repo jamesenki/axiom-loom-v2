@@ -327,11 +327,12 @@ make clean
 
 ## Documentation
 
+- [API Reference](docs/API.md) - Complete API documentation (21 endpoints)
 - [Testing Guide](TESTING.md) - Comprehensive testing documentation
 - [Architecture Overview](docs/ARCHITECTURE.md) - System architecture details
 - [Planning Summary](docs/PLANNING.md) - Project vision, design decisions, implementation phases
 - [V2 Specification Revisions](docs/V2_SPECIFICATION_REVISIONS.md) - Local development focus changes
-- **API Documentation**: Run `docker-compose up` and visit http://localhost:8000/docs for interactive OpenAPI/Swagger docs
+- **Interactive API Docs**: Run `docker-compose up` and visit http://localhost:8000/docs for Swagger UI
 
 ---
 
